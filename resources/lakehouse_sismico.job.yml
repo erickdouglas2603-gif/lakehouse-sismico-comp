@@ -1,0 +1,62 @@
+# Pipeline medalhão: Bronze -> Silver -> Gold, para as fontes USGS e EMSC.
+# Sem cluster definido: as tasks rodam em serverless.
+resources:
+  jobs:
+    lakehouse_sismico:
+      name: lakehouse_sismico
+
+      # Duas execuções ao mesmo tempo = dois MERGE na mesma Silver.
+      max_concurrent_runs: 1
+
+      # Parâmetros do Job: chegam a TODAS as tasks como widgets e podem ser
+      # trocados em cada execução, sem editar código nem refazer o deploy:
+      #   databricks bundle run lakehouse_sismico -p lakehouse --params ano=2024,extrair=nao
+      parameters:
+        - name: ano
+          default: "2025"
+        - name: extrair          # "nao" recarrega a Bronze da landing, sem chamar as APIs
+          default: "sim"
+
+      tasks:
+        # ---------- Bronze: as duas fontes em paralelo (cada uma tem sua tabela) ----------
+        - task_key: bronze_usgs
+          notebook_task:
+            notebook_path: ../notebooks/bronze_ingestao.py
+            base_parameters:
+              fonte: usgs
+
+        - task_key: bronze_emsc
+          notebook_task:
+            notebook_path: ../notebooks/bronze_ingestao.py
+            base_parameters:
+              fonte: emsc
+
+        # ---------- Silver: em série, porque as duas fazem MERGE ----------
+        # na mesma tabela (sismos.silver.eventos). Juntas, podem dar
+        # ConcurrentAppendException.
+        - task_key: silver_usgs
+          depends_on:
+            - task_key: bronze_usgs
+          notebook_task:
+            notebook_path: ../notebooks/03_silver.py
+            base_parameters:
+              fonte: usgs
+              simular_revisao: nao
+
+        - task_key: silver_emsc
+          depends_on:
+            - task_key: bronze_emsc
+            - task_key: silver_usgs
+          notebook_task:
+            notebook_path: ../notebooks/03_silver.py
+            base_parameters:
+              fonte: emsc
+              simular_revisao: nao
+
+        # ---------- Gold: recalculada inteira depois das duas Silver ----------
+        - task_key: gold
+          depends_on:
+            - task_key: silver_usgs
+            - task_key: silver_emsc
+          notebook_task:
+            notebook_path: ../notebooks/04_gold.py

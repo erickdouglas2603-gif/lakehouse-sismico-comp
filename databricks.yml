@@ -1,0 +1,20 @@
+# Databricks Asset Bundle · Lakehouse Sísmico
+# Docs: https://docs.databricks.com/dev-tools/bundles/index.html
+#
+# O host do workspace NÃO fica aqui: vem do perfil da CLI (-p lakehouse).
+# Assim o repositório pode ser público sem expor o endereço do workspace.
+
+bundle:
+  name: lakehouse_sismico
+
+include:
+  - resources/*.yml
+
+targets:
+  dev:
+    # Recursos ganham o prefixo "[dev <usuário>]", schedules ficam pausados
+    # e o deploy vai para a pasta do usuário.
+    # Só existe o target dev: o Free Edition tem um único workspace e um único
+    # catálogo (sismos). Um target "prod" aqui escreveria nas mesmas tabelas.
+    mode: development
+    default: true
